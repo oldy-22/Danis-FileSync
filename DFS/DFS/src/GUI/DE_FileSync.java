@@ -1,12 +1,17 @@
 /*
- * Created on 25.05.2008
+ * Created firstly on 25.05.2008
  * History for Danis FileSync:
- * 1.7 - xx.10.08:
- * 	- Autocorrect zum selbständigen Korrigieren von Fehlern in winXP bei DAI, geöffnete Dateien
+ * 
+ * 2.0 - 02.01.25:
+ * 	o Autocorrect zum selbständigen Korrigieren von Fehlern in winXP bei DAI, geöffnete Dateien
  * 		werden fälschlich mit aktuellem Zeitstempel gesehen
- * 	- Links dürfen nicht verfolgt werden, Selbstrekursion bei /home/enke/dosemu/drives/d
- * 	- möglichst hinten einen kleinen Balken der proz. Fertgistellung anzeigt, vielleicht mit 
+ * 	o Links dürfen nicht verfolgt werden, Selbstrekursion bei /home/enke/dosemu/drives/d
+ * 	o möglichst hinten einen kleinen Balken der proz. Fertigstellung anzeigt, vielleicht mit 
  * 		hinterlegen des letzten found Wertes in INI + Zeitabschätzung über hinterlegte Dauer
+ *  e makeMasterTree
+ *  e Zähler für Unterschiede am Ende ausgeben
+ *  e Korrektur falsches Verhalten bei ini aus Arbeitsverz. lesen (INI_in_DIR) 
+ *      und UTF-8 falsche Zeichen %20 anstatt Leerzeichen
  * 1.6 - 23.08.08:
  * 	+ FileExtensions ausschließbar über ini (Bsp.: .class-Dateien)
  * 	+ neue Klassen FileExtensionFilter, FileNameFilter
@@ -60,7 +65,12 @@ import filesync.*;
 
 public class DE_FileSync extends CloseableJFrame implements Runnable {
 	
-	private final String VERSION_ID = "1.6";
+	/**
+	 * 
+	 */
+	private static final long serialVersionUID = -3800427822367234992L;
+
+	private final String VERSION_ID = "2.0";
 	private final String TITLE = "Danis File Sync";
 	
 	JPanel panelMain = new JPanel(new BorderLayout());
@@ -72,7 +82,8 @@ public class DE_FileSync extends CloseableJFrame implements Runnable {
 	JButton btnDestFolder = new JButton("Ziel wählen...");
 
 	JButton btnSyncFiles = new JButton("Synchronisiere !");
-	
+	JProgressBar pB = new JProgressBar();
+	int workedItems;
 	JTextArea log = new JTextArea ();
 	JScrollPane logScroll = new JScrollPane(log,
 		JScrollPane.VERTICAL_SCROLLBAR_ALWAYS,
@@ -91,7 +102,8 @@ public class DE_FileSync extends CloseableJFrame implements Runnable {
 	public static final String LOG_FILENAME= "DFS.log";
 	DateFormat df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
 	
-	private boolean showOnly = true; JCheckBox check;
+	private boolean showOnly = true; JCheckBox testForFirst;
+	private boolean makeTreeFromServerOnClient = false;JCheckBox makeTree;
 	private ErrorCounter errors;
 	Date cancelTime;
 	public FileExtensionFilter extensionsToExclude;
@@ -125,22 +137,37 @@ public class DE_FileSync extends CloseableJFrame implements Runnable {
 			}
 		});
 		locButton.add(btnSourceFolder);
+		
 		btnDestFolder.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent evt) {
 				fsProp.setDestFolder( chooseFolder(textDestLocation) );
 			}
 		});
 		locButton.add(btnDestFolder);
-		JPanel checkPanel = new JPanel();
-		check = new JCheckBox("Teste erstmal !", true);
-		check.addActionListener(new ActionListener() {
+		
+		makeTree = new JCheckBox("Erstelle Verzeichnis-Struktur vom Ziel.", false);
+		makeTree.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent evt) {
-				if ( check.isSelected()) showOnly = true; // aktivieren immer möglich
-				else if (threadSearch==null) showOnly = false; // deaktiveren nur wenn sync inaktiv
-				else check.setSelected(true);
+				if (threadSearch == null) {
+					makeTreeFromServerOnClient = !makeTreeFromServerOnClient;
+					fsProp.setmakeMasterTree(makeTreeFromServerOnClient); // aktivieren u.u. nur wenn sync inaktiv
+				}
 			}
 		});
-		checkPanel.add (check);
+
+		locText.add(makeTree);
+
+		JPanel checkPanel = new JPanel();
+		
+		testForFirst = new JCheckBox("Teste erstmal !", true);
+		testForFirst.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent evt) {
+				if ( testForFirst.isSelected()) showOnly = true; // aktivieren immer möglich
+				else if (threadSearch==null) showOnly = false; // deaktiveren nur wenn sync inaktiv
+				else testForFirst.setSelected(true);
+			}
+		});
+		checkPanel.add (testForFirst);
 		locButton.add(checkPanel);
 		btnSyncFiles.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent evt) {
@@ -169,7 +196,15 @@ public class DE_FileSync extends CloseableJFrame implements Runnable {
 		
 		// Progress
 		labelProgress.setBorder(BorderFactory.createTitledBorder("Status"));
-		panelMain.add(labelProgress, BorderLayout.SOUTH);
+		pB.setValue(0);
+		pB.setStringPainted(true);
+		pB.setBorder(BorderFactory.createTitledBorder("Zeitabschätzung"));
+		JPanel progress = new JPanel(new BorderLayout());
+		progress.add(labelProgress, BorderLayout.CENTER); 
+		//progress.add(pB, BorderLayout.EAST); TODO ausblenden bis es funktioniert
+		//labelProgress.setSize(400, 15);
+		panelMain.add(progress, BorderLayout.SOUTH);
+		//panelMain.add(labelProgress, BorderLayout.SOUTH);
 		
 		// init Einstellungen
 		fsProp = new FSProperties ( this, INI_FILENAME);
@@ -194,14 +229,18 @@ public class DE_FileSync extends CloseableJFrame implements Runnable {
 			((fsProp.excludeHiddenLinuxFiles()) ? "ja" : "nein") );
 		writeLog("\n Sichere nur Dateien nach letzter Synchronisation: " + 
 			((fsProp.recordOnlyNewerFiles()) ? "ja" : "nein") );
-		writeLog("\n Korrigieren Fehler beim Sync selbständig: " + 
+		writeLog("\n Korrigiere Fehler beim Sync selbständig: " + 
 			((fsProp.autoCorrect()) ? "ja" : "nein") );
 		writeLog("\n Schließe Dateinamen mit folgenden Erweiterungsnamen aus: " + 
-			extensionsToExclude.getFilteredExtensions() );
+				extensionsToExclude.getFilteredExtensions() );
+		writeLog("\n Erstelle Verzeichnis-Struktur vom Ziel in der Quelle: " + 
+			((fsProp.getmakeMasterTree()) ? "ja" : "nein") );
 
 		// Make frame visible
 		panelMain.validate();
 		setVisible(true);
+		makeTreeFromServerOnClient = fsProp.getmakeMasterTree();
+		makeTree.setSelected(makeTreeFromServerOnClient);
 
 	}
 
@@ -265,18 +304,27 @@ public class DE_FileSync extends CloseableJFrame implements Runnable {
 			writeLog("\n\n"+df.format(now)+" -> Synchronisiere: "+source+" mit "+
 				destination +"\n");
 			
+			if (makeTreeFromServerOnClient) {
+				MakeMasterTree mmt = new MakeMasterTree(this, source, destination);
+				writeLog("\nBeginne die Verzeichnis-Erstellung vom Server:");
+				int masterTreeItems = mmt.synchronize();
+				writeLog("\nBeende die Verzeichnis-Erstellung vom Server: " + masterTreeItems
+						+ " neue Verzeichnisse erstellt!\n");
+			}
+			
 			FileSearcher fs = new FileSearcher ( this, textSourceLocation.getText(), 
 				textDestLocation.getText(), fsProp.excludeHiddenLinuxFiles(), 
 				fsProp.recordOnlyNewerFiles(), fsProp.getLastFinishedSync(), fsProp.autoCorrect());
-			int workedItems = fs.synchronize();
+			workedItems = fs.synchronize();
 			
 			// Done
 			showStatus ("Fertig.");
+			fsProp.setFound(workedItems);
 			now = new Date (System.currentTimeMillis());
 			if (cancelTime != null) {
 				writeLog("\n"+df.format(cancelTime) + " -> Abbruch durch Nutzer!\n");
 			}
-			writeLog("\n"+df.format(now)+" -> Synchronisieren beendet. Anzahl Fehler = "+
+			writeLog("\n"+df.format(now)+" -> Synchronisieren beendet. Unterschiede: "+ workedItems+ ", Anzahl Fehler = "+
 				errors.get()+"\n");
 			
 			if (! testOnly()) {
@@ -313,6 +361,7 @@ public class DE_FileSync extends CloseableJFrame implements Runnable {
 		destination = textDestLocation.getText();
 		File s = new File(source);
 		File d = new File(destination);
+
 		if ( ( s.exists() && d.exists() ) || threadSearch != null) { // Quelle und Ziel prüfen vorab
 			start(); // start new thread and begin searching. if a thread is already running, this will stop it.
 		} else {
@@ -328,5 +377,10 @@ public class DE_FileSync extends CloseableJFrame implements Runnable {
 	/** wo steht ini-Datei, Modes siehe Property-class*/
 	public String getIniPath() {
 		return fsProp.getIniDir();
+	}
+
+	public void setProgressBar(int f) {
+		pB.setValue(workedItems/(f+1)*100); //TODO nach Div durch 0
+		
 	}
 }

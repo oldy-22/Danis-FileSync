@@ -20,6 +20,11 @@ import javax.swing.JFrame;
 public class CloseableJFrame extends JFrame implements WindowListener {
 
 	/**
+	 * 
+	 */
+	private static final long serialVersionUID = -8066577334661882629L;
+
+	/**
 	 * @throws java.awt.HeadlessException
 	 */
 	public CloseableJFrame() throws HeadlessException {

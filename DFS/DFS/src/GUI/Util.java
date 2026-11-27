@@ -24,7 +24,7 @@ public class Util {
 		JFileChooser fc;
 
 		if ( (input == null) || (input == "") ) input=System.getProperty("user.home"); // doppelt in DE_Filesync
-		fc = new JFileChooser(input); // TODO hier kommt exception bei win2k??, warum nicht in Kaba??
+		fc = new JFileChooser(input); // hier kommt exception bei win2k??, warum nicht in Kaba??
 		fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
 		
 		int status;
