@@ -46,11 +46,11 @@ public class FileSearcher {
 		this.excludeHiddenLinuxFiles = excludeHiddenLinuxFiles;
 		this.lastFinishedSync = lastFinishedSyncTime;
 		this.fastSync = fastSync;
-		this. autoCorrect = autoCorrect; //TODO impl. autoCorrect in sync
+		this.autoCorrect = autoCorrect; //TODO impl. autoCorrect in sync
 		// LESEZEICHEN
 	}
 
-	public int synchronize(){ //LESEZEICHEN debuggen autocorrect & 1. Ausgangsbdi. umformuliert
+	public int synchronize(){ //TODO LESEZEICHEN debuggen autocorrect & 1. Ausgangsbdi. umformuliert
 		if (! srcFolder.exists()) return found;
 
 		String srcFiles[] = srcFolder.list();
@@ -79,7 +79,7 @@ public class FileSearcher {
 				if ( (! fastSync) || (srcDate > lastFinishedSync) ) {
 					if (! subDestFile.exists()) {
 						showStatus("Bearbeite Verzeichnis: " + srcFilename);
-						logLineBegin(destFilename + "-> Verz. zu erstellen: ");
+						logLineBegin(destFilename + "-> Verz. zu erstellen: "); found++;
 						if ( ! p.testOnly() )  {
 							logLineAppend (" erstelle Verzeichnis... ");
 							subDestFile.mkdirs();
@@ -95,7 +95,7 @@ public class FileSearcher {
 				found += foundInSub;
 				showStatus("Bearbeite Verzeichnis: " + srcFilename);
 			} else { // Dateiarbeiten ab hier: kopieren
-				//TODO reicht immmer noch nicht aus, er kopiert Daten unter
+				//Vorsicht bei Links: reicht immmer noch nicht aus, er kopiert Daten unter
 				// home/enke/dosemu/drives/d/... und geht damit durch einen symb. Link hindurch 
 				if (! subSrcFile.isFile()) continue; // um Links zu finden (Suse8)
 				if (subSrcFile.length() <= 0) continue; // keine Links bearbeiten, reicht noch nicht
@@ -108,7 +108,7 @@ public class FileSearcher {
 					if(srcDate < lastFinishedSync) continue;
 
 				if (! subDestFile.exists()) {	
-					logLineBegin(srcFilename + "-> Datei zu kopieren: ");
+					logLineBegin(srcFilename + "-> Datei zu kopieren: "); found++;
 					filecopy (srcFilename, destFilename, subDestFile, srcDate);
 				} else { // versionieren
 					long destDate = subDestFile.lastModified();
@@ -117,7 +117,7 @@ public class FileSearcher {
 					Date sourceFileDate = new Date (srcDate); 
 					Date destinationFileDate = new Date (destDate);
 
-					/* damit Dateien in SuSe-Linux-8 incht mehrfach synced werden, hier sind 1s-Unterscheide zu beobachten
+					/* damit Dateien in SuSe-Linux-8 nicht mehrfach synced werden, hier sind 1s-Unterscheide zu beobachten
 					nach Datums-Setzen mit setLastModified() */ 
 					if (Math.abs(srcDate - destDate) <= timeToleranceInSeconds*1000) continue; 
 					else	if (srcDate < destDate) {
@@ -126,7 +126,7 @@ public class FileSearcher {
 							"\nZ: "+df.format(destinationFileDate)+" -> "+destFilename); // LESEZEICHEN
 					} else if (srcDate > destDate) { // Aktion nur wenn Quelle neuer, sonst
 						//besteht Gefahr eine neuer Datei mit einer älteren zu überschreiben!!!
-						logLineBegin(srcFilename+"-> Datei zu versionieren: ");
+						logLineBegin(srcFilename+"-> Datei zu versionieren: "); found++;
 
 						// Vorarbeit für versionieren
 						// zum versionieren erst alte Zieldatei mit Versions-Nr. versehen 
@@ -146,6 +146,7 @@ public class FileSearcher {
 					}
 				}
 			}
+			p.setProgressBar(found);
 		}
 		return found;
 	}
@@ -161,7 +162,6 @@ public class FileSearcher {
 			}
 			destFile.setLastModified(sourceDate);
 			if (destFile.canRead()) logLineAppend("OK!"); else writeError("NIO!!!");
-			found++;
 		}
 	}
 
@@ -170,7 +170,7 @@ public class FileSearcher {
 		int destVersion=0;
 		do {
 			destVersion++;
-			versionString = (new Integer (destVersion)).toString();
+			versionString = Integer.valueOf(destVersion).toString();
 			while (versionString.length() < 3) versionString = "0" + versionString;
 			f = new File (path+File.separator+name+"_"+versionString+"."+ext);
 		} while (f.exists());

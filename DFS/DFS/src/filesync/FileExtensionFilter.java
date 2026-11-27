@@ -18,11 +18,9 @@ import java.util.StringTokenizer;
  * Window&gt;Preferences&gt;Java&gt;Code Generation&gt;Code and Comments
  */
 public class FileExtensionFilter {
-	@SuppressWarnings("rawtypes")
-	HashSet extensionSet = new HashSet ();
+	HashSet<String> extensionSet = new HashSet<String> ();
 	String _ext ="";
 
-	@SuppressWarnings("unchecked")
 	public FileExtensionFilter (String extensions) {
 		if (extensions != null) _ext = extensions;
 		StringTokenizer st = new StringTokenizer (_ext, ";");
