@@ -99,7 +99,10 @@ public class FileSearcher {
 				// home/enke/dosemu/drives/d/... und geht damit durch einen symb. Link hindurch 
 				if (! subSrcFile.isFile()) continue; // um Links zu finden (Suse8)
 				if (subSrcFile.length() <= 0) continue; // keine Links bearbeiten, reicht noch nicht
-				if (p.extensionsToExclude.contains(fname.getExtension())) continue;
+				if (p.extensionsToExclude.contains(fname.getExtension())) {
+					logLineBegin(srcFilename + "-> Datei auszuschliessen wegen Dateinamen-Erweiterung.");
+					continue;
+				}
 
 				long srcDate = subSrcFile.lastModified();
 
